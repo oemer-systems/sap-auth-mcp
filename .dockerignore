@@ -18,7 +18,7 @@ berichte/
 zustand/
 
 # Geheimnisse: dürfen nie in ein Image
-.env
+**/.env
 .streamlit/secrets.toml
 claude_desktop_config.json
 

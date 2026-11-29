@@ -1,0 +1,84 @@
+# Veröffentlicht das Docker-Image in der GitHub Container Registry (ghcr.io).
+# Läuft nur, wenn ein Versions-Tag wie v1.0.0 gesetzt wird, oder von Hand unter "Actions".
+# Veröffentlicht wird nur, was vorher alle Tests und die Sicherheitsprüfung bestanden hat.
+name: Image veröffentlichen
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write   # nur dieser Workflow darf Images in die Registry schreiben
+
+jobs:
+  veroeffentlichen:
+    name: Testen und veröffentlichen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v5
+
+      - name: Image zum Testen bauen
+        run: docker build -t sap-auth-mcp:kandidat .
+
+      - name: Alle Tests im Container ausführen
+        run: docker run --rm sap-auth-mcp:kandidat python -m pytest -q -p no:cacheprovider
+
+      - name: Sicherheit prüfen
+        run: |
+          test "$(docker run --rm sap-auth-mcp:kandidat whoami)" = "assistent"
+          zone=$(docker run --rm sap-auth-mcp:kandidat date +%Z)
+          test "$zone" = "CET" -o "$zone" = "CEST"
+
+      - name: Keine Geheimnisse im Image
+        # Diese Dateien dürfen nie veröffentlicht werden. Die .dockerignore hält sie draußen, hier wird es geprüft.
+        run: |
+          for datei in .env secrets.toml .streamlit/secrets.toml claude_desktop_config.json; do
+            if docker run --rm sap-auth-mcp:kandidat test -e "/app/$datei"; then
+              echo "::error::$datei ist im Image enthalten"; exit 1
+            fi
+          done
+
+      - name: Bei der GitHub Container Registry anmelden
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Namen und Versionen festlegen
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # v1.0.0 wird zu 1.0.0, 1.0 und latest
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=SAP-Berechtigungsassistent
+            org.opencontainers.image.description=KI-Assistent für SAP-Berechtigungen: SoD, Least Privilege, Austritte. Nur lesend, vollständig lokal möglich. Musterdaten.
+            org.opencontainers.image.licenses=MIT
+
+      - name: Builder einrichten
+        uses: docker/setup-buildx-action@v3
+
+      - name: Image bauen und veröffentlichen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Ergebnis in der Zusammenfassung anzeigen
+        run: |
+          {
+            echo "## Veröffentlicht"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+            echo "Starten: \`docker run --rm -p 127.0.0.1:8501:8501 ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

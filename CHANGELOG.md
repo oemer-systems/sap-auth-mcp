@@ -2,6 +2,25 @@
 
 Alle Versionen des SAP-Berechtigungsassistenten auf einen Blick. Details stehen in den [Releases](https://github.com/oemer-systems/sap-auth-mcp/releases).
 
+## v1.0.0 (29.11.2026): Fakten aus dem Code
+
+Jede Zahl in einer Antwort stammt aus getestetem Code. Die KI versteht die Frage und wählt das Werkzeug, Fakten nacherzählen muss sie nicht mehr.
+
+### Neu
+- Tabellen aus dem Code für SoD-Prüfung, Lösungsvorschläge, nicht benötigte Rollen und Risikoübersicht
+- Feste Einordnung und Kurzfassung bei Lösungen, Risikoübersicht und Änderungsanträgen, Hinweise immer sichtbar
+- Abteilungswechsel: Für Rollen der alten Abteilung zählt nur die Nutzung seit dem Wechsel, mit Warnung, wenn beim Entzug aller Rollen eine weiter genutzte Transaktion wegfällt
+- Ausgetretene, gesperrte Benutzer mit Rollen als eigene Kategorie mit Priorität mittel, aktive Ausgetretene bleiben hoch
+- `python szenarien.py --antworten` schreibt alle Antworttexte zum Nachlesen in eine Datei
+- Demo-Video und englische Dokumentation (`README.en.md`)
+
+### Verbessert
+- Interne Werkzeug- und Feldnamen werden aus Antworten entfernt, ohne halbe Sätze oder leere Überschriften zu hinterlassen
+- Prüfung und Lösung von SoD-Konflikten klar abgegrenzt, neues Szenario B3b, Prüfkatalog 19 von 19
+- Dritter Versuch mit Anstoß, wenn das lokale Modell zweimal leer antwortet
+- Datum in Texten deutsch, Datenfelder bleiben ISO, Rollennamen und Befundzahl nicht mehr doppelt
+- 121 automatische Tests (vorher 86)
+
 ## v0.7.0 (28.11.2026): Ein Befehl, und es läuft
 
 Der Assistent läuft als fertiges Docker-Image. Das Sprachmodell bleibt auf dem eigenen Rechner.

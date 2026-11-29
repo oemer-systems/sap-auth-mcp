@@ -100,10 +100,11 @@ def test_risiko_uebersicht_meldet_nicht_benoetigte_rolle_ohne_doppelung():
     rollenbefunde = ("Rolle außerhalb des Rollenkonzepts", "Rolle nicht benötigt")
     mmuster = [b for b in befunde if b["benutzer"] == "MMUSTER" and b["kategorie"] in rollenbefunde]
     assert len(mmuster) == 1
-    assert "Z_FI_ZAHLLAUF in 13 Monaten Nutzungsdaten (ab 2025-11) nie genutzt" in mmuster[0]["detail"]
+    assert "Entzug prüfen: Z_FI_ZAHLLAUF (in 13 Monaten Nutzungsdaten ab 11/2025 nie genutzt)" in mmuster[0]["detail"]
+    assert mmuster[0]["detail"].count("Z_FI_ZAHLLAUF") == 1  # Rollenname nur einmal
     kbauer = [b for b in befunde if b["benutzer"] == "KBAUER" and b["kategorie"] in rollenbefunde]
     assert len(kbauer) == 1 and kbauer[0]["kategorie"] == "Rolle außerhalb des Rollenkonzepts"
-    assert "Z_S4_GP_PFLEGE in 13 Monaten" in kbauer[0]["detail"]
+    assert "Z_S4_GP_PFLEGE (in 13 Monaten" in kbauer[0]["detail"]
 
 
 def test_risiko_uebersicht_ist_nach_prioritaet_sortiert():
@@ -187,7 +188,7 @@ def test_simulation_aendert_keine_daten():
 
 def test_nicht_benoetigte_rollen():
     ergebnis = server.ungenutzte_rechte()
-    assert ergebnis["zeitraum"] == "2025-11 bis 2026-11"
+    assert ergebnis["zeitraum"] == "11/2025 bis 11/2026"
     gefunden = {(e["benutzer"], e["rolle"]) for e in ergebnis["nicht_benoetigte_rollen"]}
     assert gefunden == {("MMUSTER", "Z_FI_ZAHLLAUF"), ("KBAUER", "Z_S4_GP_PFLEGE"),
                         ("JBECKER", "Z_BC_ROLLENADMIN"), ("AWEBER", "Z_MM_EINKAUF"),
@@ -209,7 +210,7 @@ def test_seltene_taetigkeit_zaehlt_bei_13_monaten():
 def test_zu_kurzer_zeitraum_wird_angehoben():
     # So hat die KI im Chat aufgerufen: mit 6 Monaten wäre LKRAUSE ein falscher Alarm
     ergebnis = server.ungenutzte_rechte(6)
-    assert ergebnis["zeitraum"] == "2025-11 bis 2026-11"
+    assert ergebnis["zeitraum"] == "11/2025 bis 11/2026"
     assert "angehoben" in ergebnis["hinweise"][0]
     gefunden = {(e["benutzer"], e["rolle"]) for e in ergebnis["nicht_benoetigte_rollen"]}
     assert ("LKRAUSE", "Z_FI_KREDITMANAGEMENT") not in gefunden
@@ -218,7 +219,7 @@ def test_zu_kurzer_zeitraum_wird_angehoben():
 def test_wie_lange_nicht_benoetigt():
     rollen = {e["benutzer"]: e for e in server.ungenutzte_rechte()["nicht_benoetigte_rollen"]}
     assert rollen["MMUSTER"]["zuletzt_genutzt"] is None
-    assert rollen["MMUSTER"]["nutzung"] == "in 13 Monaten Nutzungsdaten (ab 2025-11) nie genutzt"
+    assert rollen["MMUSTER"]["nutzung"] == "in 13 Monaten Nutzungsdaten ab 11/2025 nie genutzt"
 
 
 def test_keine_doppelmeldung_und_notfallbenutzer_ausgenommen():
@@ -356,7 +357,7 @@ def test_rollen_der_alten_abteilung_seit_wechsel_nicht_genutzt():
     """Vor dem Wechsel hat AWEBER ME21N genutzt, danach nicht mehr. Das darf den Entzug nicht blockieren."""
     rollen = {e["rolle"]: e for e in server.ungenutzte_rechte()["nicht_benoetigte_rollen"] if e["benutzer"] == "AWEBER"}
     assert set(rollen) == {"Z_MM_EINKAUF", "Z_MM_EINKAUF_FREIGABE", "Z_MM_WARENEINGANG"}
-    assert rollen["Z_MM_EINKAUF"]["nutzung"] == "seit dem Abteilungswechsel am 2026-10-01 nicht genutzt (zuletzt 2026-09)"
+    assert rollen["Z_MM_EINKAUF"]["nutzung"] == "seit dem Abteilungswechsel am 01.10.2026 nicht genutzt, zuletzt 09/2026"
     option = server.loesungsvorschlaege("AWEBER")["optionen"][0]
     assert option["rolle_entziehen"] == "Z_MM_EINKAUF" and option["davon_genutzt"] == []
     assert option["rolle_nicht_benoetigt"] is True and option["nutzung_seit_wechsel"] == "2026-10-01"
@@ -365,7 +366,7 @@ def test_rollen_der_alten_abteilung_seit_wechsel_nicht_genutzt():
 def test_entzug_aller_alten_rollen_warnt_vor_weiter_genutzter_transaktion():
     """Einzeln ist jede Einkaufsrolle verzichtbar. Zusammen enthalten sie ME23N, das AWEBER im Vertrieb nutzt."""
     einzeln = server.aenderung_anfragen("AWEBER", "rollen_entziehen", ["Z_MM_EINKAUF"])["antrag"]["begruendung"]
-    assert "Seit dem Abteilungswechsel am 2026-10-01 nicht genutzt: keine genutzte Transaktion fällt weg" in einzeln
+    assert "Seit dem Abteilungswechsel am 01.10.2026 nicht genutzt: keine genutzte Transaktion fällt weg" in einzeln
     alle = server.aenderung_anfragen("AWEBER", "rollen_entziehen",
                                      ["Z_MM_EINKAUF", "Z_MM_EINKAUF_FREIGABE", "Z_MM_WARENEINGANG"])
     assert "Achtung, genutzte Transaktionen fallen weg: ME23N" in alle["antrag"]["begruendung"]
@@ -381,6 +382,16 @@ def test_ausgetreten_und_gesperrt_ist_mittel_ausgetreten_und_aktiv_ist_hoch():
                if b["benutzer"] in ("NWOLF", "DSCHULZ") and b["kategorie"].startswith("Ausgetreten")}
     assert befunde["NWOLF"]["prioritaet"] == "mittel"
     assert befunde["NWOLF"]["kategorie"] == "Ausgetreten, gesperrt, Rollen nicht entzogen"
-    assert befunde["NWOLF"]["detail"].startswith("Austritt am 2026-04-01. Rollen: ")
+    assert befunde["NWOLF"]["detail"].startswith("Austritt am 01.04.2026. Rollen: ")
     assert befunde["DSCHULZ"]["prioritaet"] == "hoch"
     assert befunde["DSCHULZ"]["kategorie"] == "Ausgetreten, Benutzer aktiv"
+
+
+
+def test_datum_fuer_menschen_daten_bleiben_iso():
+    """Texte zeigen 01.04.2026 und 11/2025, Datenfelder bleiben 2026-04-01, damit Programme rechnen können."""
+    assert server.de("2026-04-01") == "01.04.2026" and server.de("2025-11") == "11/2025" and server.de(None) == ""
+    nwolf = next(b for b in server.austritt_mit_rechten()["benutzer"] if b["benutzer"] == "NWOLF")
+    assert nwolf["austritt"] == "2026-04-01"
+    texte = " ".join(b["detail"] for b in server.risiko_uebersicht()["befunde"])
+    assert not __import__("re").search(r"\d{4}-\d{2}", texte), "ISO-Datum in einem Befundtext"

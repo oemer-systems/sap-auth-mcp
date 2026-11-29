@@ -73,4 +73,4 @@ def test_vorschlag_nennt_den_abteilungswechsel():
     e = waechter.lauf()
     aweber = [b for b in e["neu"] if b["benutzer"] == "AWEBER" and b.get("vorschlag")]
     assert aweber and all(b["vorschlag"] == "Rolle Z_MM_EINKAUF entziehen, seit dem Abteilungswechsel am "
-                          "2026-10-01 nicht genutzt" for b in aweber)
+                          "01.10.2026 nicht genutzt" for b in aweber)

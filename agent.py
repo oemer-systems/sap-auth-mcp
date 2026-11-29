@@ -247,8 +247,8 @@ def datum(iso):
 def befundliste(uebersicht):
     """Die vollständige Befundliste der Risikoübersicht, geschrieben vom Code statt von der KI. So steht
     jeder Befund genau einmal und unter seiner wahren Priorität."""
-    zeilen = [f"### Befundliste vom {datum(uebersicht['stand'])}",
-              f"{uebersicht['anzahl_befunde']} Befunde, inaktiv ab {uebersicht['inaktiv_ab_tagen']} Tagen.", ""]
+    zeilen = ["### Befundliste",
+              f"Stand {datum(uebersicht['stand'])}, inaktiv ab {uebersicht['inaktiv_ab_tagen']} Tagen.", ""]
     for prioritaet, titel in (("hoch", "🔴 Hoch"), ("mittel", "🟡 Mittel"), ("prüfen", "🔵 Prüfen")):
         befunde = [b for b in uebersicht["befunde"] if b["prioritaet"] == prioritaet]
         if befunde:

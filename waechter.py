@@ -56,7 +56,7 @@ def ergaenze_vorschlaege(befunde):
             if not option["rolle_nicht_benoetigt"]:
                 grund = ""
             elif option["nutzung_seit_wechsel"]:
-                grund = f', seit dem Abteilungswechsel am {option["nutzung_seit_wechsel"]} nicht genutzt'
+                grund = f', seit dem Abteilungswechsel am {server.de(option["nutzung_seit_wechsel"])} nicht genutzt'
             else:
                 grund = f", in {server.NUTZUNG_MONATE} Monaten nicht benötigt"
             b["vorschlag"] = f'Rolle {v["empfehlung"]} entziehen' + grund

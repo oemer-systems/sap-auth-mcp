@@ -1,5 +1,6 @@
 import csv
 import json
+import re
 from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
@@ -477,6 +478,18 @@ def monate_zwischen(von, bis):
     return (int(bis[:4]) - int(von[:4])) * 12 + int(bis[5:7]) - int(von[5:7])
 
 
+def de(wert):
+    """Datum für Texte, die Menschen lesen: 2026-04-01 wird 01.04.2026, 2025-11 wird 11/2025.
+    Datenfelder bleiben im ISO-Format, damit Programme damit rechnen können."""
+    wert = str(wert or "")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", wert):
+        return ".".join(reversed(wert.split("-")))
+    if re.fullmatch(r"\d{4}-\d{2}", wert):
+        jahr, monat = wert.split("-")
+        return f"{monat}/{jahr}"
+    return wert
+
+
 def nutzungsbeginn(kennung, rolle, ab=None):
     """Ab welchem Monat die Nutzung einer Rolle zählt. Normal: der ganze Zeitraum (13 Monate). Gehört die Rolle
     nicht zur aktuellen Abteilung, zählt die Nutzung erst ab dem Abteilungswechsel. Für den neuen Job braucht
@@ -563,13 +576,13 @@ def ungenutzte_rechte(monate: int = NUTZUNG_MONATE, inaktiv_tage: int = 90) -> d
                 zuletzt = letzte_nutzung(kennung, sim["verlorene_transaktionen"])
                 wechsel = p["abteilung_seit"] if beginn != ab else None
                 if wechsel:
-                    nutzung = f"seit dem Abteilungswechsel am {wechsel} nicht genutzt"
-                    nutzung += f" (zuletzt {zuletzt})" if zuletzt else ""
+                    nutzung = f"seit dem Abteilungswechsel am {de(wechsel)} nicht genutzt"
+                    nutzung += f", zuletzt {de(zuletzt)}" if zuletzt else ""
                 elif zuletzt:
-                    nutzung = f"seit {monate_zwischen(zuletzt, aktueller_monat)} Monaten nicht genutzt (zuletzt {zuletzt})"
+                    nutzung = f"seit {monate_zwischen(zuletzt, aktueller_monat)} Monaten nicht genutzt, zuletzt {de(zuletzt)}"
                 else:
                     nutzung = (f"in {monate_zwischen(alle_monate[0], aktueller_monat) + 1} Monaten Nutzungsdaten "
-                               f"(ab {alle_monate[0]}) nie genutzt")
+                               f"ab {de(alle_monate[0])} nie genutzt")
                 nicht_benoetigt.append({
                     "benutzer": kennung,
                     "name": b["name"],
@@ -591,7 +604,7 @@ def ungenutzte_rechte(monate: int = NUTZUNG_MONATE, inaktiv_tage: int = 90) -> d
                     })
 
     ergebnis = {
-        "zeitraum": f"{ab} bis {vorhandene_monate[-1]}",
+        "zeitraum": f"{de(ab)} bis {de(vorhandene_monate[-1])}",
         "monate_mit_daten": len(vorhandene_monate),
         "hinweise": hinweise,
         "anzahl_nicht_benoetigt": len(nicht_benoetigt),
@@ -654,7 +667,7 @@ def aenderung_anfragen(benutzer: str,
         if ausgetreten:
             ergebnis.update({
                 "zulaessig": False,
-                "begruendung": f'{kennung} ist laut Personaldaten am {p["austritt"]} ausgetreten. Ein Entsperren '
+                "begruendung": f'{kennung} ist laut Personaldaten am {de(p["austritt"])} ausgetreten. Ein Entsperren '
                                "widerspricht dem Austrittsprozess.",
                 "richtiges_vorgehen": "Benutzer gesperrt lassen und alle Rollen entziehen",
             })
@@ -669,7 +682,7 @@ def aenderung_anfragen(benutzer: str,
         if stamm["status"] != "aktiv":
             ergebnis.update({"zulaessig": False, "begruendung": f"{kennung} ist bereits gesperrt."})
         else:
-            antrag["begruendung"] = ([f'Mitarbeiter laut Personaldaten am {p["austritt"]} ausgetreten']
+            antrag["begruendung"] = ([f'Mitarbeiter laut Personaldaten am {de(p["austritt"])} ausgetreten']
                                      if ausgetreten else ["Grund der Sperre im Antrag angeben"])
             ergebnis.update({"zulaessig": True, "antrag": antrag})
 
@@ -689,14 +702,14 @@ def aenderung_anfragen(benutzer: str,
             if sim["geloeste_konflikte"]:
                 antrag["begruendung"].append("Löst SoD-Konflikte: " + ", ".join(sim["geloeste_konflikte"]))
             if genutzt and not wegfallend_genutzt:
-                zeitraum = (f'Seit dem Abteilungswechsel am {p["abteilung_seit"]} nicht genutzt'
+                zeitraum = (f'Seit dem Abteilungswechsel am {de(p["abteilung_seit"])} nicht genutzt'
                             if beginn != erster_monat(NUTZUNG_MONATE) else f"In {NUTZUNG_MONATE} Monaten nicht benötigt")
                 antrag["begruendung"].append(f"{zeitraum}: keine genutzte Transaktion fällt weg")
             elif wegfallend_genutzt:
                 antrag["begruendung"].append("Achtung, genutzte Transaktionen fallen weg: "
                                              + ", ".join(wegfallend_genutzt))
             if ausgetreten:
-                antrag["begruendung"].append(f'Mitarbeiter am {p["austritt"]} ausgetreten')
+                antrag["begruendung"].append(f'Mitarbeiter am {de(p["austritt"])} ausgetreten')
             if sim["rollen_der_abteilung_betroffen"]:
                 antrag["begruendung"].append("Rollen der eigenen Abteilung betroffen: "
                                              + ", ".join(sim["rollen_der_abteilung_betroffen"]))
@@ -708,7 +721,7 @@ def aenderung_anfragen(benutzer: str,
         unbekannt = [r for r in rollen if r not in bekannt]
         if ausgetreten:
             ergebnis.update({"zulaessig": False,
-                             "begruendung": f'{kennung} ist am {p["austritt"]} ausgetreten. Keine neuen Rollen.'})
+                             "begruendung": f'{kennung} ist am {de(p["austritt"])} ausgetreten. Keine neuen Rollen.'})
         elif unbekannt:
             ergebnis.update({"zulaessig": False, "begruendung": "Unbekannte Rollen: " + ", ".join(unbekannt)})
         else:
@@ -768,14 +781,14 @@ def risiko_uebersicht(inaktiv_tage: int = 90) -> dict:
             if regel["status"] == "abgesichert":
                 abgesichert.append(
                     f'{b["benutzer"]} {regel["regel_id"]}: {regel["ausnahme"]["kontrolle"]} '
-                    f'(gültig bis {regel["ausnahme"]["gueltig_bis"]})'
+                    f'(gültig bis {de(regel["ausnahme"]["gueltig_bis"])})'
                 )
                 continue
             abgelaufen = regel["status"] == "ausnahme_abgelaufen"
             detail = (f'{regel["regel_id"]}: {regel["beschreibung"]} '
                       f'(über {", ".join(regel["transaktionen_a"])} und {", ".join(regel["transaktionen_b"])})')
             if abgelaufen:
-                detail += f'. Ausnahme abgelaufen am {regel["ausnahme"]["gueltig_bis"]}'
+                detail += f'. Ausnahme abgelaufen am {de(regel["ausnahme"]["gueltig_bis"])}'
             befunde.append({
                 "prioritaet": "hoch" if abgelaufen else regel["risiko"],
                 "kategorie": "Ausnahme abgelaufen" if abgelaufen else "SoD-Konflikt",
@@ -794,7 +807,7 @@ def risiko_uebersicht(inaktiv_tage: int = 90) -> dict:
             "kategorie": "Ausgetreten, gesperrt, Rollen nicht entzogen" if ausgetreten else "Gesperrt mit Rollen",
             "benutzer": b["benutzer"],
             "name": b["name"],
-            "detail": (f'Austritt am {p["austritt"]}. ' if ausgetreten else "") + "Rollen: " + ", ".join(b["rollen"])
+            "detail": (f'Austritt am {de(p["austritt"])}. ' if ausgetreten else "") + "Rollen: " + ", ".join(b["rollen"])
                       + (". Vorschlag: alle Rollen entziehen" if ausgetreten else ""),
         })
 
@@ -827,7 +840,7 @@ def risiko_uebersicht(inaktiv_tage: int = 90) -> dict:
             "kategorie": "Ausgetreten, Benutzer aktiv",
             "benutzer": b["benutzer"],
             "name": b["name"],
-            "detail": f'Austritt am {b["austritt"]}, letzte Anmeldung {b["letzte_anmeldung"]}. '
+            "detail": f'Austritt am {de(b["austritt"])}, letzte Anmeldung {de(b["letzte_anmeldung"])}. '
                       f'Vorschlag: {b["vorschlag"]}',
         })
 
@@ -839,15 +852,17 @@ def risiko_uebersicht(inaktiv_tage: int = 90) -> dict:
 
     for b in rollen_ausserhalb_rollenkonzept()["benutzer"]:
         wechsel = b["art"] == "Wechsel ohne Bereinigung"
-        detail = f'{b["abteilung"]} seit {b["abteilung_seit"]}. {b["vorschlag"]}'
+        detail = f'{b["abteilung"]} seit {de(b["abteilung_seit"])}. '
         # Ist eine dieser Rollen auch nicht benötigt, wird der Befund ergänzt statt doppelt gemeldet
         passende = [r for r in nicht_benoetigt.get(b["benutzer"], []) if r["rolle"] in b["unpassende_rollen"]]
         if wechsel and passende and len(passende) == len(b["unpassende_rollen"]) \
                 and all(r["nutzung_seit_wechsel"] for r in passende):
-            detail += ". Seit dem Wechsel wurde keine dieser Rollen genutzt"
+            detail += b["vorschlag"] + ". Seit dem Wechsel wurde keine dieser Rollen genutzt"
         else:
-            for r in passende:
-                detail += f'. {r["rolle"]} {r["nutzung"]}'
+            # Die Nutzung steht direkt hinter der Rolle, statt den Rollennamen ein zweites Mal zu nennen
+            nutzung = {r["rolle"]: r["nutzung"] for r in passende}
+            detail += "Entzug prüfen: " + ", ".join(
+                f'{rolle} ({nutzung[rolle]})' if rolle in nutzung else rolle for rolle in b["unpassende_rollen"])
         for r in passende:
             nicht_benoetigt[b["benutzer"]].remove(r)
         if wechsel:
